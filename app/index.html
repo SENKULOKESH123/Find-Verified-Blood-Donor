@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#a6162d">
+  <meta name="description" content="Find nearby blood donors and coordinate urgent blood requests.">
+  <title>BloodLink — Every minute matters</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="/styles.css" rel="stylesheet">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <nav class="navbar navbar-expand-lg container py-3" aria-label="Main navigation">
+      <a class="navbar-brand brand" href="/" aria-label="BloodLink home"><span class="brand-mark">B</span> bloodlink</a>
+      <button class="navbar-toggler" type="button" aria-label="Toggle navigation" aria-expanded="false">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="navbar-collapse">
+        <div class="navbar-nav ms-auto align-items-lg-center gap-lg-3">
+          <a class="nav-link" href="#how-it-works">How it works</a>
+          <a class="nav-link" href="#find-donors">Find donors</a>
+          <button class="btn btn-outline-dark btn-sm" id="auth-button" type="button">Sign in</button>
+          <button class="btn btn-danger btn-sm d-none" id="signout-button" type="button">Sign out</button>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero container">
+      <div class="row align-items-center g-5">
+        <div class="col-lg-7">
+          <p class="eyebrow"><span class="pulse-dot"></span> A community that shows up</p>
+          <h1>When every minute matters,<br><em>we bring people together.</em></h1>
+          <p class="hero-copy">Find blood donors in your community or help someone find the match they need. A simple connection can make all the difference.</p>
+          <div class="d-flex flex-wrap gap-3 mt-4">
+            <a class="btn btn-danger btn-lg" href="#request-blood">Request blood <span aria-hidden="true">→</span></a>
+            <a class="btn btn-light btn-lg border" href="#become-donor">Become a donor</a>
+          </div>
+          <p class="privacy-note mt-4"><span aria-hidden="true">✦</span> Your contact details stay private. Donors are alerted only with their consent.</p>
+        </div>
+        <div class="col-lg-5">
+          <div class="hero-card">
+            <div class="hero-card-top"><span class="live-pill"><i></i> COMMUNITY RESPONSE</span><span class="tiny-icon">✚</span></div>
+            <div class="blood-bubble">A<sup>+</sup></div>
+            <p class="hero-card-label">One donation can help</p>
+            <h2>up to three lives.</h2>
+            <div class="hero-card-bottom"><span class="line-icon">♡</span><span>Be there for someone<br>you may never meet.</span><span class="arrow">↗</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="trust-strip">
+      <div class="container d-flex flex-wrap justify-content-center justify-content-lg-between gap-3">
+        <span>✦ &nbsp;Built for urgent moments</span><span>⌖ &nbsp;Local community connections</span><span>♡ &nbsp;Privacy-first by design</span>
+      </div>
+    </section>
+
+    <section class="section container" id="how-it-works">
+      <div class="section-heading text-center">
+        <p class="eyebrow">HOW BLOODLINK WORKS</p>
+        <h2>A little help goes a long way.</h2>
+        <p>Three simple steps to bring the right people together.</p>
+      </div>
+      <div class="row g-4 mt-2">
+        <div class="col-md-4"><article class="step-card"><span class="step-icon rose">01</span><h3>Tell us what you need</h3><p>Share the blood group and city. You’ll get a private tracking code for your request.</p></article></div>
+        <div class="col-md-4"><article class="step-card"><span class="step-icon peach">02</span><h3>Find your community</h3><p>See available donor profiles in your area. Donor contact details are never shown publicly.</p></article></div>
+        <div class="col-md-4"><article class="step-card"><span class="step-icon lilac">03</span><h3>Reach out, together</h3><p>With donor consent and SMS configured, matching donors receive an alert. Always coordinate care with a medical professional.</p></article></div>
+      </div>
+    </section>
+
+    <section class="action-section" id="find-donors">
+      <div class="container">
+        <div class="section-heading text-center">
+          <p class="eyebrow">FIND A DONOR</p>
+          <h2>Search your community.</h2>
+          <p>Sign in to search. Contact information is kept private.</p>
+        </div>
+        <form class="search-panel row g-3 align-items-end" id="search-form">
+          <div class="col-md-5"><label class="form-label" for="search-group">Blood group</label><select class="form-select" id="search-group"><option value="">All blood groups</option></select></div>
+          <div class="col-md-5"><label class="form-label" for="search-city">City or area</label><input class="form-control" id="search-city" maxlength="100" placeholder="e.g. Chennai"></div>
+          <div class="col-md-2 d-grid"><button class="btn btn-dark" type="submit">Search</button></div>
+        </form>
+        <div class="results-list" id="donor-results" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section class="section container" id="request-blood">
+      <div class="row g-5">
+        <div class="col-lg-5">
+          <p class="eyebrow">NEED BLOOD?</p>
+          <h2 class="display-title">Let your community know.</h2>
+          <p class="muted-copy">Create a request to find matching donors nearby. Only donors who have opted in to SMS alerts may receive a notification.</p>
+          <div class="safety-note"><span>ⓘ</span><p>BloodLink helps people connect; it is not a medical service. In an emergency, contact your local emergency services and hospital first.</p></div>
+        </div>
+        <div class="col-lg-7">
+          <form class="form-card" id="request-form">
+            <div class="form-card-header"><span class="form-icon">✚</span><div><h3>Blood request</h3><p>Fields marked <span class="required">*</span> are required.</p></div></div>
+            <div class="row g-3">
+              <div class="col-sm-6"><label class="form-label" for="request-group">Blood group <span class="required">*</span></label><select class="form-select" id="request-group" required></select></div>
+              <div class="col-sm-6"><label class="form-label" for="request-city">City or area <span class="required">*</span></label><input class="form-control" id="request-city" maxlength="100" required placeholder="e.g. Chennai"></div>
+              <div class="col-sm-6"><label class="form-label" for="request-units">Units needed</label><input class="form-control" id="request-units" type="number" min="1" max="10" value="1"></div>
+              <div class="col-sm-6"><label class="form-label" for="request-urgency">Urgency</label><select class="form-select" id="request-urgency"><option value="routine">Routine</option><option value="urgent" selected>Urgent</option><option value="emergency">Emergency</option></select></div>
+              <div class="col-12"><label class="form-label" for="request-notes">Additional details <span class="optional">(optional)</span></label><textarea class="form-control" id="request-notes" maxlength="500" rows="3" placeholder="Please avoid sharing sensitive medical or personal details."></textarea></div>
+            </div>
+            <button class="btn btn-danger w-100 mt-4" type="submit">Create blood request <span aria-hidden="true">→</span></button>
+            <div class="form-message mt-3" id="request-message" aria-live="polite"></div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section class="dashboard-section d-none" id="dashboard">
+      <div class="container section">
+        <div class="dashboard-heading"><div><p class="eyebrow">YOUR DASHBOARD</p><h2>Your requests</h2></div><button class="btn btn-outline-dark btn-sm" id="refresh-requests" type="button">Refresh</button></div>
+        <div class="donor-matches d-none" id="donor-matches">
+          <div class="matches-heading"><h3>Matching blood requests</h3><button class="btn btn-outline-dark btn-sm" id="refresh-matches" type="button">Refresh matches</button></div>
+          <p class="muted-copy">When you choose to help, your phone number is shared with the person who made the request.</p>
+          <div id="match-list" aria-live="polite"></div>
+        </div>
+        <div id="request-list" class="request-list" aria-live="polite"></div>
+        <form class="form-card donor-settings d-none mt-4" id="donor-settings">
+          <div class="form-card-header"><span class="form-icon">♡</span><div><h3>Donor profile</h3><p>Manage your availability and alert preferences.</p></div></div>
+          <div class="row g-3">
+            <div class="col-sm-4"><label class="form-label" for="profile-group">Blood group</label><select class="form-select" id="profile-group" required></select></div>
+            <div class="col-sm-4"><label class="form-label" for="profile-city">City</label><input class="form-control" id="profile-city" maxlength="100" required></div>
+            <div class="col-sm-4"><label class="form-label" for="profile-phone">Phone number</label><input class="form-control" id="profile-phone" maxlength="25" required></div>
+            <div class="col-12 d-flex flex-wrap gap-4">
+              <label class="consent"><input id="profile-available" type="checkbox"> I am currently available to donate.</label>
+              <label class="consent"><input id="profile-consent" type="checkbox"> I agree to receive matching SMS alerts.</label>
+            </div>
+          </div>
+          <button class="btn btn-dark mt-3" type="submit">Save donor profile</button>
+          <p class="form-message mt-2" id="profile-message" aria-live="polite"></p>
+        </form>
+      </div>
+    </section>
+
+    <section class="donor-cta" id="become-donor">
+      <div class="container d-lg-flex align-items-center justify-content-between gap-4">
+        <div><p class="eyebrow">BE SOMEONE'S GOOD NEWS</p><h2>Ready to make a difference?</h2><p>Join the community. Your decision to show up could change everything.</p></div>
+        <button class="btn btn-light btn-lg" id="donor-join" type="button">Join as a donor <span aria-hidden="true">→</span></button>
+      </div>
+    </section>
+  </main>
+  <footer class="footer"><div class="container d-flex flex-wrap justify-content-between gap-2"><a class="brand" href="/">♡ bloodlink</a><span>People helping people. Always coordinate donations through a licensed medical provider.</span></div></footer>
+
+  <dialog class="auth-dialog" id="auth-dialog" aria-labelledby="dialog-title">
+    <div class="dialog-head"><div><p class="eyebrow">WELCOME TO BLOODLINK</p><h2 id="dialog-title">Join the community.</h2></div><button class="dialog-close" type="button" aria-label="Close dialog">×</button></div>
+    <div class="auth-tabs" role="tablist"><button class="active" type="button" data-mode="register">Create account</button><button type="button" data-mode="login">Sign in</button></div>
+    <form id="auth-form">
+      <div class="row g-3">
+        <div class="col-12 register-field"><label class="form-label" for="auth-name">Full name</label><input class="form-control" id="auth-name" maxlength="100" autocomplete="name"></div>
+        <div class="col-12"><label class="form-label" for="auth-email">Email address</label><input class="form-control" id="auth-email" type="email" maxlength="254" autocomplete="email" required></div>
+        <div class="col-12"><label class="form-label" for="auth-password">Password</label><input class="form-control" id="auth-password" type="password" minlength="12" maxlength="256" autocomplete="new-password" required><small class="form-text register-field">Use at least 12 characters.</small></div>
+        <div class="col-12 register-field"><label class="form-label" for="auth-role">I’m here as a</label><select class="form-select" id="auth-role"><option value="recipient">Recipient / requester</option><option value="donor">Blood donor</option><option value="both">Donor and recipient</option></select></div>
+        <div class="donor-fields d-none">
+          <div class="col-12"><label class="form-label" for="auth-group">Blood group</label><select class="form-select" id="auth-group"></select></div>
+          <div class="col-12 mt-3"><label class="form-label" for="auth-city">City</label><input class="form-control" id="auth-city" maxlength="100"></div>
+          <div class="col-12 mt-3"><label class="form-label" for="auth-phone">Phone number</label><input class="form-control" id="auth-phone" type="tel" maxlength="25" autocomplete="tel"></div>
+          <div class="col-12 mt-3"><label class="consent"><input id="auth-consent" type="checkbox"> I agree to receive SMS alerts about matching blood requests. Standard message rates may apply.</label></div>
+        </div>
+      </div>
+      <button class="btn btn-danger w-100 mt-4" id="auth-submit" type="submit">Create account</button>
+      <p class="form-message mt-3" id="auth-message" aria-live="polite"></p>
+    </form>
+    <p class="dialog-privacy">We never display donor phone numbers in search results.</p>
+  </dialog>
+</body>
+</html>
