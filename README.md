@@ -235,3 +235,75 @@ python3 -m unittest discover -s tests -v
 - Set `PUBLIC_BASE_URL` to the public HTTPS origin so Twilio can reach the IVR webhooks.
 - Add abuse/rate limiting, audit controls, monitoring, and an authorized operator workflow before using real donor data.
 - Replace the prompt-based admin review with a document upload and audit trail.
+
+---
+
+## Author
+
+**Senku Lokesh**
+B.Tech Computer Science & Engineering, The ICFAI University, Raipur
+Portfolio: <https://senkulokesh123.github.io/LOKESH123999.github.io/> · Email: lokeshsenku@gmail.com
+
+**Achievement:** Top 14 Finalist — Startup Chhattisgarh
+
+---
+
+## Coverage against the requirement document
+
+Every requirement in *"Blood Donation & Emergency Matching Platform (BloodLink) — Documentation"* is implemented and covered by a test.
+
+### Key features
+
+| Requirement | Where it lives | Tested by |
+| --- | --- | --- |
+| Emergency request creation — patient details, blood group, hospital location, urgency | `create_request()` · `POST /api/requests` | `test_request_creation_reports_compatible_matching`, `test_request_validation` |
+| Blood group & location matching | `COMPATIBLE_DONORS` + `match_donors()` (haversine, `radius_km`) | `test_search_uses_blood_group_compatibility_and_never_exposes_phone`, `test_proximity_search_uses_coordinates_within_radius`, `test_haversine_distance` |
+| Instant automated alerts — SMS **and** IVR | `send_alerts()` · `POST /api/alerts/send` · `/ivr/voice` · `/ivr/gather` | `test_alert_dispatch_reports_outcomes_and_skips_duplicates`, `test_ivr_webhook_prompts_and_records_donor_decision` |
+| Responsive cross-device UI | `app/index.html` · `app/app.js` · `app/styles.css` (Bootstrap 5) | manual — `docs/workflow-guide.md` |
+| REST API integration | all `/api/*` endpoints | the whole suite |
+| Hospital registration & onboarding (prerequisite) | `register_hospital()` · `POST /api/hospitals/register` | `test_hospital_registration_is_pending_until_admin_approval` |
+| Admin verification & approval | `verify_hospital()` · `PATCH /api/admin/hospitals/{id}/verify` | `test_hospital_registration_is_pending_until_admin_approval`, `test_rejected_hospital_cannot_request_donors`, `test_admin_verify_validation` |
+
+### Role-based access (doc §2.1)
+
+| Role | Enforced by |
+| --- | --- |
+| Hospital | `require_role(user, "hospital")` + `approved_hospital()` gate; `test_request_creation_*`, `test_rejected_hospital_*` |
+| Admin | `require_role(user, "admin")`; `test_hospital_registration_is_pending_until_admin_approval` (donor gets 403) |
+| Donor | `require_role(user, "donor")`; `test_incompatible_donor_cannot_respond`, `test_donation_*` |
+
+### SDLC workflow (doc §4)
+
+| Step | Implementation |
+| --- | --- |
+| 1. Hospital registration (one-time prerequisite) | `register_hospital()` — status starts `pending` |
+| 2. Admin verification (one-time prerequisite) | `verify_hospital()` — `approve` / `reject`, terminal decision |
+| 3. Donor registration | `register_donor()` — group, phone, city, availability, consent, coordinates, last donation date |
+| 4. Emergency request | `create_request()` — verified hospitals only |
+| 5. Matching logic | `match_donors()` — compatibility rules (O− universal donor) + proximity |
+| 6. Notification dispatch | `send_alerts()` — Twilio SMS + IVR |
+| 7. Confirmation | `respond_to_request()` (portal) and `/ivr/gather` press-1 (call) |
+
+### Core API endpoints (doc §5)
+
+| Documented endpoint | Implemented |
+| --- | --- |
+| `POST /api/hospitals/register` | ✅ |
+| `GET /api/admin/hospitals/pending` | ✅ |
+| `PATCH /api/admin/hospitals/{id}/verify` | ✅ |
+| `POST /api/donors/register` | ✅ (alias of `POST /api/register`) |
+| `GET /api/donors/match` | ✅ (alias of `GET /api/donors`) |
+| `POST /api/requests/create` | ✅ (alias of `POST /api/requests`) |
+| `POST /api/alerts/send` | ✅ |
+
+### Future enhancements (doc §6)
+
+| Enhancement | Status |
+| --- | --- |
+| Live availability toggle + **90-day cooldown tracking** | ✅ `last_donation_date`, `cooldown_remaining_days()`; `test_recent_donor_is_excluded_from_matching_until_cooldown_ends`, `test_cooldown_maths` |
+| Map-based proximity search (radius, closest first) | ✅ haversine + `radius_km`, results ordered nearest-first |
+| Hospital & blood bank dashboard — real-time stock visibility | ⚠️ **Partial.** The hospital dashboard shows verification status, its own requests, alert outcomes and responding donors. **Blood-bag inventory / stock levels are not tracked** — that needs a `blood_stock` table (unit counts per group per institution) and is the one item from the document left for a future release. |
+
+### Not claimed (see docs/security-privacy.md)
+
+Identity, blood-group, eligibility and medical-need verification are **not** performed. The 90-day cooldown is a scheduling rule, not a medical clearance. An administrator's approval is an administrative credential check, not a clinical accreditation.

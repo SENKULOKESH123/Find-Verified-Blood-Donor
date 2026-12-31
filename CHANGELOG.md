@@ -44,6 +44,10 @@ The version specified in the *Blood Donation & Emergency Matching Platform (Bloo
 - A closed request now reports `409` rather than `404` when a donor tries to respond to it.
 - Donor responses are validated against blood-group compatibility, not just city and group equality.
 
+### Known gap
+
+- **Real-time blood stock visibility** (the third *Future enhancement* in the requirement document) is **not implemented**. The hospital dashboard covers verification status, the institution's own requests, alert outcomes and responding donors, but there is no `blood_stock` table tracking unit counts per blood group per institution. Planned for v2.1.0.
+
 ### Security
 
 - Donor phone numbers remain absent from every search response; contact details are shared only after portal consent or an IVR keypress of 1.
