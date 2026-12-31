@@ -173,3 +173,18 @@ a { color: inherit; }
   .matches-heading { align-items: flex-start; flex-direction: column; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+
+/* --- Hospital onboarding, admin verification, role panels --- */
+.hospital-fields { width: 100%; }
+.status-banner { border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin: 22px 0 8px; background: #fff; }
+.status-banner strong { display: block; font: 700 1.05rem Georgia, serif; margin-bottom: 4px; }
+.status-banner p { margin: 0; color: var(--muted); font-size: .85rem; line-height: 1.7; }
+.status-pending { border-left: 4px solid #d59a50; }
+.status-approved { border-left: 4px solid #198754; }
+.status-rejected { border-left: 4px solid var(--red); }
+.status-chip { text-transform: capitalize; font-size: .72rem; letter-spacing: .02em; }
+.status-chip.status-pending { background: #fdf3e3; color: #8a6120; }
+.status-chip.status-approved { background: #e6f3ec; color: #14683f; }
+.status-chip.status-rejected { background: #f9e8ea; color: var(--red); }
+.request-item .request-actions { margin-left: auto; }
+.matches-heading + .muted-copy { margin-bottom: 8px; }

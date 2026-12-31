@@ -1,0 +1,537 @@
+{
+  "info": {
+    "name": "BloodLink — Blood Donation & Emergency Matching",
+    "_postman_id": "b100d1a7-0000-4000-8000-bloodlink0001",
+    "description": "End-to-end collection for the BloodLink REST API.\n\n## How to use\n1. Start the server: `python3 server.py`\n2. Create an admin: `python3 server.py create-admin --email admin@example.com --password \"a-long-admin-password\"`\n3. Set the collection variables `adminEmail` and `adminPassword`.\n4. Run the folders in order: Accounts, Hospital onboarding, Donors, Requests, Alerts, Donor responses.\n\nCookies are handled automatically by Postman, so each request keeps the session created by the previous one. Requests that must be run by a different role are in separate folders — run a folder, then switch account.\n\nAll endpoints return `{ \"error\": \"...\" }` on failure.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8000" },
+    { "key": "adminEmail", "value": "admin@example.com" },
+    { "key": "adminPassword", "value": "a-long-admin-password" },
+    { "key": "hospitalId", "value": "" },
+    { "key": "requestId", "value": "" },
+    { "key": "donorId", "value": "" },
+    { "key": "hospitalEmail", "value": "hospital@demo.test" },
+    { "key": "donorEmail", "value": "donor@demo.test" },
+    { "key": "password", "value": "a-long-test-password" }
+  ],
+  "item": [
+    {
+      "name": "00 • Health",
+      "item": [
+        {
+          "name": "GET /api/health",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/health", "host": ["{{baseUrl}}"], "path": ["api", "health"] },
+            "description": "Liveness check. No authentication required."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('health is ok', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql('ok');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 • Accounts",
+      "description": "Register and sign in. Run these first.",
+      "item": [
+        {
+          "name": "POST /api/login — administrator",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/login", "host": ["{{baseUrl}}"], "path": ["api", "login"] },
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}" },
+            "description": "Signs in as the platform administrator. Sets the bloodlink_session cookie."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('signed in as admin', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().user.role).to.eql('admin');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/hospitals/register",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/hospitals/register", "host": ["{{baseUrl}}"], "path": ["api", "hospitals", "register"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Dr Rao\",\n  \"email\": \"{{hospitalEmail}}\",\n  \"password\": \"{{password}}\",\n  \"institution_name\": \"Raipur Apex Hospital\",\n  \"institution_type\": \"hospital\",\n  \"license_number\": \"CG-HOSP-4417\",\n  \"contact_phone\": \"+917710000001\",\n  \"address\": \"12 Jail Road\",\n  \"city\": \"Raipur\",\n  \"state\": \"Chhattisgarh\",\n  \"latitude\": 21.2514,\n  \"longitude\": 81.6296\n}"
+            },
+            "description": "Mandatory one-time hospital onboarding. The account starts as `pending` and cannot create requests until an administrator approves it. This also signs the hospital in, replacing the admin session — re-run the admin login afterwards."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('hospital created as pending', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.user.role).to.eql('hospital');",
+                  "  pm.expect(body.hospital.status).to.eql('pending');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/register — donor",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/register", "host": ["{{baseUrl}}"], "path": ["api", "register"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Ananya Verma\",\n  \"email\": \"{{donorEmail}}\",\n  \"password\": \"{{password}}\",\n  \"blood_group\": \"O-\",\n  \"city\": \"Raipur\",\n  \"phone\": \"+917710000010\",\n  \"sms_opt_in\": true,\n  \"ivr_opt_in\": true,\n  \"latitude\": 21.2500,\n  \"longitude\": 81.6300\n}"
+            },
+            "description": "Registers a donor and signs them in. Alias: /api/donors/register. `role` may only be `donor` — hospitals use /api/hospitals/register."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('donor created', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(pm.response.json().user.role).to.eql('donor');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/me",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/me", "host": ["{{baseUrl}}"], "path": ["api", "me"] },
+            "description": "Current account, plus the donor profile (with cooldown status) or hospital registration."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('session works', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.user && body.user.id) pm.collectionVariables.set('donorId', body.user.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/logout",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/logout", "host": ["{{baseUrl}}"], "path": ["api", "logout"] },
+            "body": { "mode": "raw", "raw": "{}" },
+            "description": "Revokes the current session and clears the cookie."
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 • Hospital onboarding & admin verification",
+      "description": "Requires an ADMIN session. Sign in with 'POST /api/login — administrator' first.",
+      "item": [
+        {
+          "name": "GET /api/admin/hospitals/pending",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/admin/hospitals/pending", "host": ["{{baseUrl}}"], "path": ["api", "admin", "hospitals", "pending"] },
+            "description": "Hospitals awaiting verification (admin only). Stores the first id in `hospitalId`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('pending queue readable', () => pm.response.to.have.status(200));",
+                  "const hospitals = pm.response.json().hospitals || [];",
+                  "if (hospitals.length) pm.collectionVariables.set('hospitalId', hospitals[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/admin/hospitals",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/admin/hospitals", "host": ["{{baseUrl}}"], "path": ["api", "admin", "hospitals"] },
+            "description": "All hospital registrations with contact person and email (admin only)."
+          }
+        },
+        {
+          "name": "PATCH /api/admin/hospitals/{id}/verify — approve",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/hospitals/{{hospitalId}}/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "hospitals", "{{hospitalId}}", "verify"]
+            },
+            "body": { "mode": "raw", "raw": "{\n  \"decision\": \"approve\",\n  \"note\": \"License CG-HOSP-4417 verified against the state registry.\"\n}" },
+            "description": "Approves or rejects a registration (`approve` | `reject`). One-time decision: a repeat call returns 409."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('decision recorded', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(['approved','rejected']).to.include(pm.response.json().status);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH /api/admin/hospitals/{id}/verify — reject",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/hospitals/{{hospitalId}}/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "hospitals", "{{hospitalId}}", "verify"]
+            },
+            "body": { "mode": "raw", "raw": "{\n  \"decision\": \"reject\",\n  \"note\": \"License number could not be verified.\"\n}" },
+            "description": "Rejection path. A rejected hospital is permanently blocked from requesting donors."
+          }
+        },
+        {
+          "name": "GET /api/hospitals/me",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/hospitals/me", "host": ["{{baseUrl}}"], "path": ["api", "hospitals", "me"] },
+            "description": "Run while signed in as the HOSPITAL to see its status and admin note."
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 • Donor profile & search",
+      "description": "Requires a DONOR or any signed-in session.",
+      "item": [
+        {
+          "name": "PATCH /api/donors/me",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/donors/me", "host": ["{{baseUrl}}"], "path": ["api", "donors", "me"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"city\": \"Raipur\",\n  \"phone\": \"+917710000010\",\n  \"latitude\": 21.2500,\n  \"longitude\": 81.6300,\n  \"available\": true,\n  \"sms_opt_in\": true,\n  \"ivr_opt_in\": true,\n  \"last_donation_date\": null\n}"
+            },
+            "description": "Donors only. Any subset of: blood_group, city, phone, latitude, longitude, sms_opt_in, ivr_opt_in, available, last_donation_date (YYYY-MM-DD or null)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('profile updated', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/donors — by blood group and city",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/donors?blood_group=A%2B&city=Raipur",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "donors"],
+              "query": [
+                { "key": "blood_group", "value": "A+" },
+                { "key": "city", "value": "Raipur" }
+              ]
+            },
+            "description": "Compatible donor search. Phone numbers are NEVER returned. Blood group compatibility applies (O- can donate to anyone)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('search works', () => pm.response.to.have.status(200));",
+                  "pm.test('no phone numbers leaked', () => {",
+                  "  const raw = JSON.stringify(pm.response.json());",
+                  "  pm.expect(raw).to.not.include('phone');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/donors/match — by proximity",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/donors/match?blood_group=A%2B&latitude=21.2514&longitude=81.6296&radius_km=40",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "donors", "match"],
+              "query": [
+                { "key": "blood_group", "value": "A+" },
+                { "key": "latitude", "value": "21.2514" },
+                { "key": "longitude", "value": "81.6296" },
+                { "key": "radius_km", "value": "40" }
+              ]
+            },
+            "description": "Map-style proximity search using haversine distance. A donor matches when the city matches OR the distance is inside the radius. Results are ordered nearest first."
+          }
+        },
+        {
+          "name": "GET /api/matches — donor's matching requests",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/matches", "host": ["{{baseUrl}}"], "path": ["api", "matches"] },
+            "description": "Open requests the signed-in donor is compatible with and has not answered. Returns 403 when the donor is unavailable or inside the 90-day cooldown."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.matches && body.matches.length) pm.collectionVariables.set('requestId', body.matches[0].id);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 • Emergency requests & alerts (hospital)",
+      "description": "Requires an APPROVED HOSPITAL session.",
+      "item": [
+        {
+          "name": "POST /api/requests — create",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/requests", "host": ["{{baseUrl}}"], "path": ["api", "requests"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"blood_group\": \"A+\",\n  \"city\": \"Raipur\",\n  \"units\": 2,\n  \"urgency\": \"emergency\",\n  \"patient_name\": \"Demo Patient\",\n  \"patient_age\": 34,\n  \"radius_km\": 40,\n  \"notes\": \"\"\n}"
+            },
+            "description": "Approved hospitals only — a pending or rejected hospital gets 403. Returns the matching summary. No alerts are sent by this call; dispatch is a separate, auditable step. Alias: /api/requests/create."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('request created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('requestId', body.request.id);",
+                  "pm.test('matching reported', () => pm.expect(body.matching).to.have.property('matched_donors'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/requests — list own",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/requests", "host": ["{{baseUrl}}"], "path": ["api", "requests"] },
+            "description": "The caller's requests, newest first, with response_count and alert_count."
+          }
+        },
+        {
+          "name": "GET /api/requests/{{requestId}} — detail",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/requests/{{requestId}}", "host": ["{{baseUrl}}"], "path": ["api", "requests", "{{requestId}}"] },
+            "description": "Owner only. Includes compatible groups, alert outcomes by channel, and the donors who agreed to share contact."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('detail readable', () => pm.response.to.have.status(200));",
+                  "pm.test('compatible groups present', () => {",
+                  "  pm.expect(pm.response.json().compatible_donor_groups).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/alerts/send — SMS + IVR",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/alerts/send", "host": ["{{baseUrl}}"], "path": ["api", "alerts", "send"] },
+            "body": { "mode": "raw", "raw": "{\n  \"request_id\": {{requestId}},\n  \"channels\": [\"sms\", \"ivr\"]\n}" },
+            "description": "Dispatches SMS and IVR alerts to matched donors. Only donors who opted in to a channel are contacted, and only once per request per channel. Every outcome (sent / failed / not_configured / skipped) is recorded and returned. Twilio environment variables must be set; IVR also needs PUBLIC_BASE_URL."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('dispatch reported', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.channels).to.have.property('sms');",
+                  "  pm.expect(body.channels).to.have.property('ivr');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH /api/requests/{{requestId}} — fulfilled",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/requests/{{requestId}}", "host": ["{{baseUrl}}"], "path": ["api", "requests", "{{requestId}}"] },
+            "body": { "mode": "raw", "raw": "{ \"status\": \"fulfilled\" }" },
+            "description": "Closes an open or matched request. Any other value returns 400; closing twice returns 409."
+          }
+        },
+        {
+          "name": "PATCH /api/requests/{{requestId}} — cancel",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/requests/{{requestId}}", "host": ["{{baseUrl}}"], "path": ["api", "requests", "{{requestId}}"] },
+            "body": { "mode": "raw", "raw": "{ \"status\": \"cancelled\" }" },
+            "description": "Cancels the request."
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 • Donor response",
+      "description": "Requires a DONOR session.",
+      "item": [
+        {
+          "name": "POST /api/requests/{{requestId}}/respond",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/requests/{{requestId}}/respond",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "requests", "{{requestId}}", "respond"]
+            },
+            "body": { "mode": "raw", "raw": "{}" },
+            "description": "The donor consents to share their name and phone number with the hospital. Moves the request to `matched`. Returns 403 when the blood group is incompatible, the donor is unavailable, or the 90-day cooldown has not elapsed; 409 on a repeat response."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('consent recorded', () => pm.response.to.have.status(201));"]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 • Error cases",
+      "description": "Each of these should fail — useful for demonstrating the guard rails.",
+      "item": [
+        {
+          "name": "Hospital register — duplicate license (409)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/hospitals/register", "host": ["{{baseUrl}}"], "path": ["api", "hospitals", "register"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Duplicate\",\n  \"email\": \"duplicate-license@demo.test\",\n  \"password\": \"{{password}}\",\n  \"institution_name\": \"Duplicate Hospital\",\n  \"institution_type\": \"hospital\",\n  \"license_number\": \"CG-HOSP-4417\",\n  \"contact_phone\": \"+917710000099\",\n  \"address\": \"1 Test Road\",\n  \"city\": \"Raipur\",\n  \"state\": \"Chhattisgarh\"\n}"
+            },
+            "description": "Reuses the license number from folder 01 — expect 409."
+          }
+        },
+        {
+          "name": "Register as legacy recipient role (400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/register", "host": ["{{baseUrl}}"], "path": ["api", "register"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Requester\",\n  \"email\": \"recipient@demo.test\",\n  \"password\": \"{{password}}\",\n  \"role\": \"recipient\"\n}"
+            },
+            "description": "The `recipient` role no longer exists — only verified hospitals may request donors. Expect 400 with guidance to use /api/hospitals/register."
+          }
+        },
+        {
+          "name": "Search without signing in (401)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/donors?blood_group=O%2B&city=Raipur",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "donors"]
+            },
+            "description": "Run after POST /api/logout — expect 401."
+          }
+        },
+        {
+          "name": "Donor calls the admin queue (403)",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/admin/hospitals/pending", "host": ["{{baseUrl}}"], "path": ["api", "admin", "hospitals", "pending"] },
+            "description": "Run while signed in as a donor — expect 403."
+          }
+        }
+      ]
+    }
+  ]
+}

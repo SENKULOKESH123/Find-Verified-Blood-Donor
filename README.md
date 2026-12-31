@@ -1,67 +1,221 @@
-# BloodLink — Blood Donation & Emergency Matching
+# BloodLink — Blood Donation & Emergency Matching Platform
 
-A responsive blood donor directory and request tracker. It includes a Python REST API, SQLite storage, donor registration, private donor search, request tracking, and optional SMS alerts through Twilio.
+[![CI](https://github.com/SENKULOKESH123/Find-Verified-Blood-Donor/actions/workflows/ci.yml/badge.svg)](https://github.com/SENKULOKESH123/Find-Verified-Blood-Donor/actions/workflows/ci.yml)
+![Version](https://img.shields.io/badge/version-2.0.0-a6162d)
+![Python](https://img.shields.io/badge/python-3.10%2B-3776ab)
+![Dependencies](https://img.shields.io/badge/dependencies-none-2e7d32)
+![License](https://img.shields.io/badge/license-MIT-blue)
+
+A real-time emergency blood donor matching and alert system. Verified hospitals and blood banks post an emergency request; BloodLink matches compatible donors nearby and dispatches **SMS and automated voice (IVR) calls** through Twilio.
+
+It runs on the Python standard library only — **no third-party Python packages** — with SQLite storage and a Bootstrap 5 front end.
+
+**Achievement:** Top 14 Finalist — Startup Chhattisgarh
+
+---
+
+## Documentation
+
+| Document | What it covers |
+| --- | --- |
+| **[docs/workflow-guide.md](docs/workflow-guide.md)** | Step-by-step walkthrough of the whole platform, with what to expect at each step. **Start here.** |
+| [docs/architecture.md](docs/architecture.md) | System context, layers, request lifecycle, matching engine, alert pipeline, design decisions |
+| [docs/api.md](docs/api.md) | Complete REST reference: every endpoint, field, response shape and status code |
+| [docs/data-model.md](docs/data-model.md) | Schema, tables, constraints, indexes and why the shape is what it is |
+| [docs/security-privacy.md](docs/security-privacy.md) | What the code enforces — and an honest list of what it does **not** claim |
+| [docs/deployment.md](docs/deployment.md) | Local, Docker, Railway, VPS, IVR tunnelling, backups, upgrade from v1 |
+| [postman/BloodLink.postman_collection.json](postman/BloodLink.postman_collection.json) | Importable collection: 26 requests covering every endpoint and the guard rails |
+| [CHANGELOG.md](CHANGELOG.md) | Release history — v2.0.0 is the current requirement set |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Ground rules, layout, how to make a change |
+| [LICENSE](LICENSE) | MIT |
+
+---
+
+## Key features
+
+| Feature | Detail |
+| --- | --- |
+| **Hospital registration & onboarding** | Hospitals and blood banks register **in advance** with institutional details, contact information, license/registration number, address, city, state and optional coordinates. Registration is a mandatory prerequisite — never done during an emergency. |
+| **Admin verification** | Platform administrators review credentials and approve or reject the registration once. Only pre-registered, admin-approved hospitals can submit emergency blood requests. |
+| **Donor registration** | Donors register blood group, phone number, city, availability, optional coordinates, last donation date, and separate SMS / IVR consent. |
+| **Blood-group compatibility matching** | Matching follows clinical compatibility rules (O− is the universal donor, AB+ the universal recipient), not exact-group equality. |
+| **Proximity (radius) search** | Matches when the city matches **or** the great-circle distance is inside the request radius, using the haversine formula. |
+| **SMS + IVR alerts** | Twilio Programmable Messaging sends SMS and Twilio Programmable Voice places automated calls: *press 1 to donate and share your number, press 2 to decline*. |
+| **Consent-first contact sharing** | Donor phone numbers are never returned by search. Contact details are shared only after the donor presses 1 on the call or clicks "I can help" in the portal. |
+| **90-day cooldown** | Donors inside the 90-day post-donation window are not matched, alerted, or allowed to respond. |
+| **Role-based access** | Three roles: **donor**, **hospital**, **admin**. |
+| **Responsive UI** | Bootstrap 5; donors and hospital staff can act quickly from a phone or desktop. |
+
+---
+
+## Roles
+
+| Role | Responsibilities |
+| --- | --- |
+| **Hospital** | Completes mandatory one-time registration and admin verification **before** requesting donors. Once approved, submits emergency blood requests, dispatches alerts, and sees donors who agreed to share contact. |
+| **Admin** | Reviews hospital registrations, verifies credentials, approves or rejects accounts, and monitors the queue. |
+| **Donor** | Registers blood group and location, receives SMS/IVR alerts, and responds to coordinate donations. |
+
+---
 
 ## Run locally
 
-Requires Python 3.10+ and no third-party Python packages.
+Requires Python 3.10+. No third-party Python packages.
 
 ```bash
+# 1. Create the platform administrator (one-time)
+python3 server.py create-admin --email admin@example.com --password "a-long-admin-password"
+
+# 2. Start the server
 python3 server.py
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The database is created at `data/blood_match.db`. Set `HOST`, `PORT`, or `APP_DB_PATH` to change the server binding or data location.
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The database is created at `data/blood_match.db`. Set `HOST`, `PORT`, or `APP_DB_PATH` to change the binding or data location.
 
-Bootstrap 5.3 is loaded from jsDelivr. The page itself is served locally; an internet connection is needed to load Bootstrap's stylesheet. If a deployment must be fully offline, vendor the Bootstrap distribution locally and update the link in `app/index.html` and the content security policy in `server.py`.
+Alternatively, bootstrap the administrator from the environment on start-up:
 
-## SMS configuration
+```bash
+export ADMIN_EMAIL="admin@example.com"
+export ADMIN_PASSWORD="a-long-admin-password"
+python3 server.py
+```
 
-SMS is disabled until all three Twilio environment variables are set:
+> **Upgrading an existing database:** this release uses schema version 2. A database created by an earlier BloodLink version is refused with a clear message so no donor data is silently corrupted. Back it up, remove `data/blood_match.db`, and restart.
+
+Bootstrap 5.3 is loaded from jsDelivr. The page itself is served locally; an internet connection is needed to load Bootstrap's stylesheet.
+
+---
+
+## SMS and IVR configuration
+
+Alerts are disabled until the Twilio environment variables are set:
 
 ```sh
 export TWILIO_ACCOUNT_SID="your-account-sid"
 export TWILIO_AUTH_TOKEN="your-auth-token"
 export TWILIO_FROM_NUMBER="+15550000000"
-python3 server.py
+export PUBLIC_BASE_URL="https://your-public-host"   # required for IVR
 ```
 
-Do not commit real credentials. Only donors who explicitly opted in are notified. Requests are saved even when Twilio is not configured or delivery fails; the API records and reports each notification outcome. SMS contains only the blood group, urgency, requested units, and city. Do not put patient names, phone numbers, or sensitive medical details in request notes.
+| Variable | Purpose |
+| --- | --- |
+| `TWILIO_ACCOUNT_SID` | Twilio account identifier |
+| `TWILIO_AUTH_TOKEN` | Twilio auth token; also validates the `X-Twilio-Signature` header on IVR webhooks |
+| `TWILIO_FROM_NUMBER` | The Twilio number used for SMS and outbound calls |
+| `PUBLIC_BASE_URL` | Public HTTPS origin Twilio can reach, e.g. an ngrok tunnel or the deployed host. Required for IVR. |
+| `SESSION_COOKIE_SECURE` | Set `true` behind HTTPS. Default `false` for local HTTP. |
 
-Set `SESSION_COOKIE_SECURE=true` behind HTTPS in production. The default is `false` for local HTTP development. Back up the SQLite database securely and use HTTPS, a managed secret store, and a production-grade database before handling real donor or patient data.
+Do not commit real credentials.
+
+**Alert behaviour is deliberately defensive:**
+
+- Requests are saved even when Twilio is not configured or delivery fails.
+- Every notification outcome (`sent`, `failed`, `not_configured`, plus `skipped` when a donor did not opt in or was already alerted, and `accepted` / `declined` for IVR keypresses) is recorded and reported per request.
+- Only donors who explicitly opted in to the given channel are contacted.
+- SMS bodies contain only the blood group, urgency, units, hospital name and city — never patient names, phone numbers or medical details.
+- Repeating an alert for the same request skips donors already alerted on that channel.
+
+### IVR webhook flow
+
+```
+1. POST /api/alerts/send  → Twilio Calls API places the call
+                            URL: {PUBLIC_BASE_URL}/ivr/voice?request_id={id}&donor={id}
+2. POST /ivr/voice        → signed Twilio request; replies with TwiML <Gather numDigits="1">
+                            "…press 1 if you can donate, press 2 to decline."
+3. POST /ivr/gather       → press 1: donor is recorded as a response (source "ivr")
+                            press 2: recorded as declined, contact stays private
+```
+
+Both webhook endpoints verify the `X-Twilio-Signature` header (HMAC-SHA1 over the full URL plus the sorted POST parameters) with `TWILIO_AUTH_TOKEN`, and return `403` when the signature does not match and `503` when Twilio is not configured.
+
+---
 
 ## API
 
-All API request bodies are JSON. Account endpoints set an HTTP-only, SameSite=Strict session cookie; donor search and request data require an authenticated session.
+All API request bodies are JSON. Account endpoints set an HTTP-only, SameSite=Strict session cookie; every other endpoint requires an authenticated session.
+
+### Accounts
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/health` | Basic liveness check |
-| `POST` | `/api/register` | Register recipient, donor, or both |
+| `POST` | `/api/register` | Register a donor (alias: `/api/donors/register`) |
+| `POST` | `/api/hospitals/register` | Register a hospital or blood bank — status starts as `pending` |
 | `POST` | `/api/login` | Sign in |
-| `POST` | `/api/logout` | Revoke current session |
-| `GET` | `/api/me` | Current account |
-| `GET` | `/api/donors?blood_group=O%2B&city=Chennai` | Search available donor profiles |
-| `PATCH` | `/api/donors/me` | Update own donor profile, availability, or SMS consent |
-| `GET` | `/api/matches` | View open requests matching an available donor's profile |
-| `POST` | `/api/requests/{id}/respond` | Share donor contact details with the request owner |
-| `POST` | `/api/requests` | Create request and alert matching opted-in donors |
-| `GET` | `/api/requests` | List current user's requests |
-| `GET` | `/api/requests/{id}` | View own request and notification outcomes |
+| `POST` | `/api/logout` | Revoke the current session |
+| `GET` | `/api/me` | Current account, donor profile (with cooldown status) and hospital registration |
+
+### Donors
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `PATCH` | `/api/donors/me` | Update blood group, city, phone, coordinates, availability, SMS/IVR consent, last donation date |
+| `GET` | `/api/donors?blood_group=A%2B&city=Raipur` | Compatible donor search — never returns phone numbers |
+| `GET` | `/api/donors/match?blood_group=A%2B&latitude=21.25&longitude=81.63&radius_km=25` | Alias of the same search, named as in the design document |
+| `GET` | `/api/matches` | Open compatible requests for an available, eligible donor |
+| `POST` | `/api/requests/{id}/respond` | Donor consents to share contact with the hospital |
+
+### Hospitals and administrators
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/hospitals/me` | Own hospital registration and its verification status |
+| `GET` | `/api/admin/hospitals/pending` | Hospitals awaiting verification (**admin**) |
+| `GET` | `/api/admin/hospitals` | All hospital registrations (**admin**) |
+| `PATCH` | `/api/admin/hospitals/{id}/verify` | Approve or reject a registration (**admin**) |
+
+### Requests and alerts
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/requests` | Create an emergency request (**approved hospitals only**; alias `/api/requests/create`) and report matching |
+| `GET` | `/api/requests` | List own requests with response and alert counts |
+| `GET` | `/api/requests/{id}` | Own request with compatible groups, alert outcomes and donor responses |
 | `PATCH` | `/api/requests/{id}` | Mark an open request fulfilled or cancelled |
 
-Donor search intentionally never returns phone numbers. Donor contact details are shared with a requester only after the donor chooses “I can help” and confirms sharing. This MVP does not independently verify identity, blood group, donor eligibility, or medical need; profiles should not be treated as verified clinical information. Confirm eligibility and coordinate donation with a licensed medical provider.
+Full reference with every field and response shape: **[docs/api.md](docs/api.md)**.
+| `POST` | `/api/alerts/send` | Dispatch SMS and/or IVR alerts for a request |
+
+### Blood-group compatibility
+
+`O−` is the universal donor and `AB+` the universal recipient.
+
+| Recipient needs | Compatible donor groups |
+| --- | --- |
+| `O−` | `O−` |
+| `O+` | `O−`, `O+` |
+| `A−` | `A−`, `O−` |
+| `A+` | `A−`, `O−`, `A+`, `O+` |
+| `B−` | `B−`, `O−` |
+| `B+` | `B−`, `O−`, `B+`, `O+` |
+| `AB−` | `A−`, `AB−`, `B−`, `O−` |
+| `AB+` | all eight groups |
+
+Negative groups are listed first, mirroring clinical priority.
+
+---
+
+## Privacy and safety
+
+Donor search intentionally never returns phone numbers. Donor contact details are shared with a hospital only after the donor chooses "I can help" and confirms sharing, or presses 1 on the IVR call.
+
+This build does not independently verify a donor's identity, blood group, donor eligibility, or the medical need; profiles should not be treated as verified clinical information. Hospital credentials are reviewed by an administrator, which is an administrative check, not a clinical accreditation. Confirm eligibility and coordinate donation with a licensed medical provider.
+
+---
 
 ## Container and CI
-
-Build and run the container with a persistent data volume:
 
 ```bash
 docker build -t bloodlink .
 docker run --rm -p 8000:8000 -v bloodlink-data:/app/data \
-  -e SESSION_COOKIE_SECURE=true bloodlink
+  -e SESSION_COOKIE_SECURE=true \
+  -e ADMIN_EMAIL=admin@example.com -e ADMIN_PASSWORD=a-long-admin-password \
+  bloodlink
 ```
 
-GitHub Actions runs the unit/integration suite and checks Python/JavaScript syntax on pushes and pull requests. The container is ready for a container host such as Railway. Add the Twilio values through the host's secret settings; configure a persistent volume at `/app/data`. A deployment workflow is not enabled until a hosting account and deployment credentials are selected.
+GitHub Actions runs the unit/integration suite and checks Python/JavaScript syntax on pushes and pull requests. The container is ready for a container host such as Railway. Add the Twilio values and the administrator credentials through the host's secret settings; configure a persistent volume at `/app/data`.
+
+---
 
 ## Tests
 
@@ -69,12 +223,15 @@ GitHub Actions runs the unit/integration suite and checks Python/JavaScript synt
 python3 -m unittest discover -s tests -v
 ```
 
-The test suite uses a temporary SQLite database and does not send SMS.
+25 tests cover registration, login and logout, role enforcement, hospital onboarding and admin approval/rejection, blood-group compatibility search, proximity search, distance maths, request lifecycle, donor responses, alert dispatch outcomes, the 90-day cooldown, and the Twilio IVR webhooks including signature validation. The suite uses a temporary SQLite database and never sends SMS or places a call.
+
+---
 
 ## Production checklist
 
 - Deploy behind HTTPS and set `SESSION_COOKIE_SECURE=true`.
 - Move to a managed database with encrypted backups and a retention policy.
 - Configure and rotate Twilio credentials through the hosting provider's secret manager.
-- Add verified contact flows, abuse/rate limiting, audit controls, monitoring, and an authorized operator workflow before using real donor data.
-- Configure a deployment workflow for the chosen host after its account and secrets are available.
+- Set `PUBLIC_BASE_URL` to the public HTTPS origin so Twilio can reach the IVR webhooks.
+- Add abuse/rate limiting, audit controls, monitoring, and an authorized operator workflow before using real donor data.
+- Replace the prompt-based admin review with a document upload and audit trail.
