@@ -197,7 +197,9 @@ Retention of donor data is your responsibility; see `docs/security-privacy.md`.
 
 ## 8. Upgrading from BloodLink v1
 
-This release is **schema version 2** and refuses to start against a v1 database:
+**v2.1.0 is schema version 3, and the upgrade from v2 is automatic** — the `blood_stock` table is additive (`CREATE TABLE IF NOT EXISTS`), so a running v2 instance simply gains stock tracking on restart with no data migration.
+
+A **v1** database is still refused:
 
 ```
 RuntimeError: The database at …/data/blood_match.db was created with an older

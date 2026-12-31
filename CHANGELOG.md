@@ -2,6 +2,27 @@
 
 All notable changes to BloodLink are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [semantic versioning](https://semver.org/).
 
+## [2.1.0] — 2026-12-31
+
+Closes the last open item from the requirement document: **real-time blood stock visibility**.
+
+### Added
+
+- **`blood_stock` table** — units available per blood group per institution (`hospital_id`, `blood_group`, `units_available`, `updated_at`, `CHECK (units_available >= 0)`). Schema version 3; the change is additive, so v2 databases upgrade themselves on start-up and no v1 refusal is triggered.
+- **`GET /api/hospitals/stock`** — approved hospitals read their own stock; all eight groups are always returned, groups never set read `0`.
+- **`POST /api/hospitals/stock`** — set absolute counts (`{"stock": {"O+": 5}}`) or adjust relatively (`{"adjust": {"O+": -1}}`). Integers 0–999, valid blood groups, exactly one of `stock` or `adjust`; an adjustment that would go below zero returns `409` with the current count.
+- **Automatic reservation** — when a donor confirms by portal *or* by pressing 1 on the IVR call, one unit of the requested group is reserved from that hospital's stock, and the response reports `stock_reserved`. Stock never drops below zero, and a hospital that never tracked stock is unaffected.
+- **Stock panel on the hospital dashboard** — eight numeric fields, a running total, and a save button.
+- **6 new tests** covering set/adjust/read, validation and role guards, the pending-hospital block, reservation on confirmation, the zero floor, and the untracked-hospital case. **31 tests total.**
+
+### Documentation
+
+- `docs/api.md` — both stock endpoints with payloads and rules.
+- `docs/data-model.md` — the `blood_stock` table and why a missing row is meaningful.
+- `README.md` — the *Future enhancements* table now shows all three items complete, plus a **Coverage against the requirement document** matrix mapping every requirement to the code and the test that proves it, and an **Author** section.
+
+---
+
 ## [2.0.0] — 2026-12-31
 
 The version specified in the *Blood Donation & Emergency Matching Platform (BloodLink) — Documentation* requirement set.
@@ -43,10 +64,6 @@ The version specified in the *Blood Donation & Emergency Matching Platform (Bloo
 - Unread request bodies are drained before an error response, so a rejected `POST` cannot desynchronise an HTTP/1.1 keep-alive connection.
 - A closed request now reports `409` rather than `404` when a donor tries to respond to it.
 - Donor responses are validated against blood-group compatibility, not just city and group equality.
-
-### Known gap
-
-- **Real-time blood stock visibility** (the third *Future enhancement* in the requirement document) is **not implemented**. The hospital dashboard covers verification status, the institution's own requests, alert outcomes and responding donors, but there is no `blood_stock` table tracking unit counts per blood group per institution. Planned for v2.1.0.
 
 ### Security
 

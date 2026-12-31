@@ -188,3 +188,10 @@ a { color: inherit; }
 .status-chip.status-rejected { background: #f9e8ea; color: var(--red); }
 .request-item .request-actions { margin-left: auto; }
 .matches-heading + .muted-copy { margin-bottom: 8px; }
+
+/* --- Blood stock panel --- */
+.stock-card { margin: 18px 0 8px; }
+.stock-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: .75rem; }
+.stock-field { display: flex; flex-direction: column; gap: .35rem; font-size: .82rem; font-weight: 700; color: var(--red); text-align: center; }
+.stock-field .form-control { text-align: center; min-height: 40px; }
+.stock-total { font-size: .86rem; color: var(--muted); }

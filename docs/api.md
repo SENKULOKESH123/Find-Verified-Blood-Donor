@@ -364,6 +364,48 @@ Owner only. `{"status":"fulfilled"}` or `{"status":"cancelled"}`.
 
 ---
 
+### `GET /api/hospitals/stock`
+
+**Approved hospitals only.** Units available by blood group for the caller's institution.
+
+```json
+{
+  "hospital_id": 1,
+  "institution_name": "Raipur Apex Hospital",
+  "stock": { "A+": 2, "A-": 0, "AB+": 0, "AB-": 0, "B+": 3, "B-": 0, "O+": 4, "O-": 0 },
+  "total_units": 9,
+  "updated_at": "2026-12-31T05:40:12+00:00"
+}
+```
+
+All eight groups are always present; groups that were never set read `0`.
+
+---
+
+### `POST /api/hospitals/stock`
+
+**Approved hospitals only.** Set absolute counts, or adjust relative to the current count. Send exactly one of `stock` or `adjust`.
+
+```json
+{ "stock": { "O+": 5, "A-": 2 } }
+```
+
+```json
+{ "adjust": { "O+": -1, "B+": 3 } }
+```
+
+| Rule | Behaviour |
+| --- | --- |
+| Units must be integers 0–999 | Booleans and non-integers → `400` |
+| Blood group must be one of the eight | otherwise → `400` |
+| `stock` and `adjust` together | `400` |
+| `adjust` driving a count below zero | `409` with the current count in the message |
+| Response | same shape as `GET`, with the full stock map after the change |
+
+**Automatic reservation:** when a donor confirms — by clicking *"I can help"* or by pressing **1** on the IVR call — one unit of the requested blood group is reserved from that hospital's stock. The response includes `"stock_reserved": {"blood_group": "A+", "units_available": 1}`. A hospital that has never tracked stock is unaffected, and a count of `0` never goes negative.
+
+---
+
 ### `POST /api/alerts/send`
 
 Hospital (own request) or admin (any request).

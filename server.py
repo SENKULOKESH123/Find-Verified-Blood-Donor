@@ -50,7 +50,7 @@ COOKIE_NAME = "bloodlink_session"
 SESSION_SECONDS = 60 * 60 * 24 * 7
 PASSWORD_ITERATIONS = 310_000
 MAX_BODY_BYTES = 32_768
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 BLOOD_GROUPS = {"A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"}
 URGENCY_LEVELS = {"routine", "urgent", "emergency"}
@@ -61,6 +61,7 @@ ALERT_CHANNELS = {"sms", "ivr"}
 DEFAULT_RADIUS_KM = 25.0
 MAX_RADIUS_KM = 500.0
 DONATION_COOLDOWN_DAYS = 90
+MAX_STOCK_UNITS = 999
 DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 
 EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,40}$")
@@ -106,12 +107,14 @@ def initialize_db() -> None:
         legacy = db.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'"
         ).fetchone()
-        if legacy and version < SCHEMA_VERSION:
+        if legacy and 0 < version < SCHEMA_VERSION:
             raise RuntimeError(
                 "The database at "
                 f"{DB_PATH} was created with an older BloodLink schema. "
                 "Back it up, remove the file, then start the server again."
             )
+        # A v3 database always has blood_stock; the table below is additive, so
+        # no data migration is required.
         db.executescript(
             """
             CREATE TABLE IF NOT EXISTS users (
@@ -192,6 +195,13 @@ def initialize_db() -> None:
                 detail TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS blood_stock (
+                hospital_id INTEGER NOT NULL REFERENCES hospitals(id) ON DELETE CASCADE,
+                blood_group TEXT NOT NULL,
+                units_available INTEGER NOT NULL DEFAULT 0 CHECK (units_available >= 0),
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (hospital_id, blood_group)
+            );
             CREATE TABLE IF NOT EXISTS sessions (
                 token_hash TEXT PRIMARY KEY,
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -207,6 +217,8 @@ def initialize_db() -> None:
                 ON request_responses(request_id);
             CREATE INDEX IF NOT EXISTS idx_alert_outcomes_request
                 ON alert_outcomes(request_id, donor_user_id, channel);
+            CREATE INDEX IF NOT EXISTS idx_blood_stock_group
+                ON blood_stock(blood_group);
             """
         )
         db.execute(f"PRAGMA user_version = {int(SCHEMA_VERSION)}")
@@ -701,6 +713,8 @@ class BloodLinkHandler(BaseHTTPRequestHandler):
                 self.get_request(path.rsplit("/", 1)[-1], self.current_user())
             elif path == "/api/hospitals/me":
                 self.get_my_hospital(self.current_user())
+            elif path == "/api/hospitals/stock":
+                self.get_stock(self.current_user())
             elif path == "/api/admin/hospitals/pending":
                 self.list_pending_hospitals(self.current_user())
             elif path == "/api/admin/hospitals":
@@ -731,6 +745,8 @@ class BloodLinkHandler(BaseHTTPRequestHandler):
                 self.respond_to_request(path.split("/")[-2], self.current_user())
             elif path == "/api/alerts/send":
                 self.send_alerts(self.current_user())
+            elif path == "/api/hospitals/stock":
+                self.update_stock(self.current_user())
             elif path == "/ivr/voice":
                 self.ivr_voice()
             elif path == "/ivr/gather":
@@ -1272,6 +1288,134 @@ class BloodLinkHandler(BaseHTTPRequestHandler):
                 )
         self.send_json(HTTPStatus.OK, {"status": status, "note": note})
 
+    # -- blood stock ------------------------------------------------------
+
+    def verified_hospital(self, user: sqlite3.Row) -> sqlite3.Row:
+        """Stock management is for admin-approved institutions only."""
+        self.require_role(user, "hospital")
+        return self.approved_hospital(user)
+
+    def stock_rows(self, db: sqlite3.Connection, hospital_id: int) -> dict[str, int]:
+        rows = db.execute(
+            "SELECT blood_group, units_available FROM blood_stock WHERE hospital_id = ?",
+            (hospital_id,),
+        ).fetchall()
+        stock = {group: 0 for group in sorted(BLOOD_GROUPS)}
+        for row in rows:
+            stock[row["blood_group"]] = row["units_available"]
+        return stock
+
+    def stock_units(self, db: sqlite3.Connection, hospital_id: int, group: str) -> int:
+        row = db.execute(
+            "SELECT units_available FROM blood_stock WHERE hospital_id = ? AND blood_group = ?",
+            (hospital_id, group),
+        ).fetchone()
+        return row["units_available"] if row else 0
+
+    def get_stock(self, user: sqlite3.Row) -> None:
+        hospital = self.verified_hospital(user)
+        with connect_db() as db:
+            stock = self.stock_rows(db, hospital["id"])
+            updated = db.execute(
+                "SELECT MAX(updated_at) AS at FROM blood_stock WHERE hospital_id = ?",
+                (hospital["id"],),
+            ).fetchone()
+        self.send_json(
+            HTTPStatus.OK,
+            {
+                "hospital_id": hospital["id"],
+                "institution_name": hospital["institution_name"],
+                "stock": stock,
+                "total_units": sum(stock.values()),
+                "updated_at": updated["at"] if updated else None,
+            },
+        )
+
+    def update_stock(self, user: sqlite3.Row) -> None:
+        """Set or adjust available units per blood group.
+
+        Send ``{"stock": {"O+": 4, "A-": 0}}`` to set absolute counts, or
+        ``{"adjust": {"O+": -1}}`` to reserve/release relative to the current
+        count. Negative results are refused.
+        """
+        hospital = self.verified_hospital(user)
+        data = self.read_json()
+        absolute = data.get("stock")
+        relative = data.get("adjust")
+        if absolute is None and relative is None:
+            raise APIError(
+                HTTPStatus.BAD_REQUEST,
+                "Provide stock (absolute counts) or adjust (relative change).",
+            )
+        if absolute is not None and relative is not None:
+            raise APIError(
+                HTTPStatus.BAD_REQUEST, "Send either stock or adjust, not both."
+            )
+
+        changes: dict[str, int] = {}
+        for group, value in (absolute or {}).items():
+            try:
+                key = validate_blood_group(group)
+            except ValueError as error:
+                raise APIError(HTTPStatus.BAD_REQUEST, str(error)) from error
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise APIError(
+                    HTTPStatus.BAD_REQUEST, "Units must be whole numbers."
+                )
+            if not 0 <= value <= MAX_STOCK_UNITS:
+                raise APIError(
+                    HTTPStatus.BAD_REQUEST,
+                    f"Units must be between 0 and {MAX_STOCK_UNITS}.",
+                )
+            changes[key] = value
+        for group, value in (relative or {}).items():
+            try:
+                key = validate_blood_group(group)
+            except ValueError as error:
+                raise APIError(HTTPStatus.BAD_REQUEST, str(error)) from error
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise APIError(
+                    HTTPStatus.BAD_REQUEST, "Adjustments must be whole numbers."
+                )
+            changes[key] = value
+        if not changes:
+            raise APIError(HTTPStatus.BAD_REQUEST, "No blood groups were provided.")
+
+        with connect_db() as db:
+            for key, value in changes.items():
+                if absolute is None:
+                    current = self.stock_units(db, hospital["id"], key)
+                    target = current + value
+                    if target < 0:
+                        raise APIError(
+                            HTTPStatus.CONFLICT,
+                            f"{key} stock cannot go negative ({current} available, "
+                            f"adjustment {value}).",
+                        )
+                    value = min(target, MAX_STOCK_UNITS)
+                db.execute(
+                    """INSERT INTO blood_stock (hospital_id, blood_group, units_available, updated_at)
+                       VALUES (?, ?, ?, ?)
+                       ON CONFLICT(hospital_id, blood_group)
+                       DO UPDATE SET units_available = excluded.units_available,
+                                     updated_at = excluded.updated_at""",
+                    (hospital["id"], key, value, utc_now()),
+                )
+            stock = self.stock_rows(db, hospital["id"])
+            updated = db.execute(
+                "SELECT MAX(updated_at) AS at FROM blood_stock WHERE hospital_id = ?",
+                (hospital["id"],),
+            ).fetchone()
+        self.send_json(
+            HTTPStatus.OK,
+            {
+                "hospital_id": hospital["id"],
+                "stock": stock,
+                "total_units": sum(stock.values()),
+                "updated_at": updated["at"] if updated else None,
+            },
+        )
+
     # -- requests ---------------------------------------------------------
 
     def approved_hospital(self, user: sqlite3.Row) -> sqlite3.Row:
@@ -1510,7 +1654,38 @@ class BloodLinkHandler(BaseHTTPRequestHandler):
                 " WHERE id = ? AND status = 'open'",
                 (utc_now(), request_id),
             )
-        self.send_json(HTTPStatus.CREATED, {"status": "interest_shared"})
+            hospital = db.execute(
+                "SELECT hospital_id FROM blood_requests WHERE id = ?", (request_id,)
+            ).fetchone()
+            reserved = self.reserve_unit(db, hospital["hospital_id"], request["blood_group"])
+        payload: dict[str, Any] = {"status": "interest_shared"}
+        if reserved is not None:
+            payload["stock_reserved"] = {
+                "blood_group": request["blood_group"],
+                "units_available": reserved,
+            }
+        self.send_json(HTTPStatus.CREATED, payload)
+
+    def reserve_unit(self, db: sqlite3.Connection, hospital_id: int, group: str) -> int | None:
+        """Decrement the hospital's stock for a confirmed donor, never below zero.
+
+        Returns the new count, or ``None`` when no stock row exists for that
+        group (so institutions that do not track stock are unaffected).
+        """
+        row = db.execute(
+            "SELECT units_available FROM blood_stock WHERE hospital_id = ? AND blood_group = ?",
+            (hospital_id, group),
+        ).fetchone()
+        if row is None:
+            return None
+        new_count = max(0, row["units_available"] - 1)
+        if new_count != row["units_available"]:
+            db.execute(
+                """UPDATE blood_stock SET units_available = ?, updated_at = ?
+                   WHERE hospital_id = ? AND blood_group = ?""",
+                (new_count, utc_now(), hospital_id, group),
+            )
+        return new_count
 
     # -- alerts -----------------------------------------------------------
 
@@ -1698,6 +1873,11 @@ class BloodLinkHandler(BaseHTTPRequestHandler):
                        VALUES (?, ?, 'ivr', 'accepted', 'Donor pressed 1 on the IVR call.', ?)""",
                     (request["id"], donor["user_id"], utc_now()),
                 )
+                row = db.execute(
+                    "SELECT hospital_id FROM blood_requests WHERE id = ?", (request["id"],)
+                ).fetchone()
+                if row is not None:
+                    self.reserve_unit(db, row["hospital_id"], request["blood_group"])
             self.send_twiml(
                 HTTPStatus.OK,
                 twiml_say(

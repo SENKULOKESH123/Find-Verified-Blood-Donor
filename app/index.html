@@ -137,6 +137,16 @@
 
         <div class="d-none" id="hospital-panel">
           <div class="status-banner" id="hospital-status" aria-live="polite"></div>
+          <form class="form-card stock-card" id="stock-form">
+            <div class="form-card-header"><span class="form-icon">🩸</span><div><h3>Blood stock</h3><p>Units available at your blood bank, by group.</p></div></div>
+            <div class="stock-grid" id="stock-grid"></div>
+            <p class="form-text mt-3">A donor confirmation reserves one unit automatically. Stock never goes below zero.</p>
+            <div class="d-flex flex-wrap gap-3 align-items-center mt-3">
+              <button class="btn btn-dark" type="submit">Save stock</button>
+              <span class="stock-total" id="stock-total">Total: 0 units</span>
+            </div>
+            <p class="form-message mt-2" id="stock-message" aria-live="polite"></p>
+          </form>
         </div>
 
         <div class="d-none" id="admin-panel">

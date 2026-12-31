@@ -1,7 +1,7 @@
 # BloodLink — Blood Donation & Emergency Matching Platform
 
 [![CI](https://github.com/SENKULOKESH123/Find-Verified-Blood-Donor/actions/workflows/ci.yml/badge.svg)](https://github.com/SENKULOKESH123/Find-Verified-Blood-Donor/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-2.0.0-a6162d)
+![Version](https://img.shields.io/badge/version-2.1.0-a6162d)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776ab)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-2e7d32)
 ![License](https://img.shields.io/badge/license-MIT-blue)
@@ -25,7 +25,7 @@ It runs on the Python standard library only — **no third-party Python packages
 | [docs/security-privacy.md](docs/security-privacy.md) | What the code enforces — and an honest list of what it does **not** claim |
 | [docs/deployment.md](docs/deployment.md) | Local, Docker, Railway, VPS, IVR tunnelling, backups, upgrade from v1 |
 | [postman/BloodLink.postman_collection.json](postman/BloodLink.postman_collection.json) | Importable collection: 26 requests covering every endpoint and the guard rails |
-| [CHANGELOG.md](CHANGELOG.md) | Release history — v2.0.0 is the current requirement set |
+| [CHANGELOG.md](CHANGELOG.md) | Release history — v2.1.0 completes the requirement set |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Ground rules, layout, how to make a change |
 | [LICENSE](LICENSE) | MIT |
 
@@ -44,6 +44,7 @@ It runs on the Python standard library only — **no third-party Python packages
 | **Consent-first contact sharing** | Donor phone numbers are never returned by search. Contact details are shared only after the donor presses 1 on the call or clicks "I can help" in the portal. |
 | **90-day cooldown** | Donors inside the 90-day post-donation window are not matched, alerted, or allowed to respond. |
 | **Role-based access** | Three roles: **donor**, **hospital**, **admin**. |
+| **Blood stock dashboard** | Verified hospitals track units available per blood group. A donor confirmation reserves one unit automatically; stock never goes below zero. |
 | **Responsive UI** | Bootstrap 5; donors and hospital staff can act quickly from a phone or desktop. |
 
 ---
@@ -223,7 +224,7 @@ GitHub Actions runs the unit/integration suite and checks Python/JavaScript synt
 python3 -m unittest discover -s tests -v
 ```
 
-25 tests cover registration, login and logout, role enforcement, hospital onboarding and admin approval/rejection, blood-group compatibility search, proximity search, distance maths, request lifecycle, donor responses, alert dispatch outcomes, the 90-day cooldown, and the Twilio IVR webhooks including signature validation. The suite uses a temporary SQLite database and never sends SMS or places a call.
+31 tests cover registration, login and logout, role enforcement, hospital onboarding and admin approval/rejection, blood-group compatibility search, proximity search, distance maths, request lifecycle, donor responses, alert dispatch outcomes, the 90-day cooldown, and the Twilio IVR webhooks including signature validation. The suite uses a temporary SQLite database and never sends SMS or places a call. Blood stock, the 90-day cooldown and the IVR webhooks (including signature validation) are all covered.
 
 ---
 
@@ -302,7 +303,7 @@ Every requirement in *"Blood Donation & Emergency Matching Platform (BloodLink) 
 | --- | --- |
 | Live availability toggle + **90-day cooldown tracking** | ✅ `last_donation_date`, `cooldown_remaining_days()`; `test_recent_donor_is_excluded_from_matching_until_cooldown_ends`, `test_cooldown_maths` |
 | Map-based proximity search (radius, closest first) | ✅ haversine + `radius_km`, results ordered nearest-first |
-| Hospital & blood bank dashboard — real-time stock visibility | ⚠️ **Partial.** The hospital dashboard shows verification status, its own requests, alert outcomes and responding donors. **Blood-bag inventory / stock levels are not tracked** — that needs a `blood_stock` table (unit counts per group per institution) and is the one item from the document left for a future release. |
+| Hospital & blood bank dashboard — real-time stock visibility | ✅ **Complete.** `blood_stock` table (institution × blood group × units available), `GET`/`POST /api/hospitals/stock`, a stock panel on the hospital dashboard, and automatic one-unit reservation when a donor confirms (portal or IVR). `test_stock_set_adjust_and_read`, `test_confirmed_donor_reserves_one_stock_unit`, `test_stock_never_goes_below_zero_when_reserving` |
 
 ### Not claimed (see docs/security-privacy.md)
 

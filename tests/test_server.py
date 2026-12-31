@@ -803,6 +803,165 @@ class BloodLinkAPITests(unittest.TestCase):
             200,
         )
 
+    # -- blood stock ------------------------------------------------------
+
+    def test_stock_set_adjust_and_read(self):
+        hospital = self.create_approved_hospital("stock@example.test", "LIC-STOCK-1")
+        status, payload = self.request(
+            "/api/hospitals/stock",
+            "POST",
+            {"stock": {"O+": 5, "A-": 2}},
+            opener=hospital,
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["stock"]["O+"], 5)
+        self.assertEqual(payload["stock"]["A-"], 2)
+        self.assertEqual(payload["stock"]["AB+"], 0)
+        self.assertEqual(payload["total_units"], 7)
+
+        status, payload = self.request(
+            "/api/hospitals/stock", "POST", {"adjust": {"O+": -1, "B+": 3}}, opener=hospital
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["stock"]["O+"], 4)
+        self.assertEqual(payload["stock"]["B+"], 3)
+        self.assertEqual(payload["total_units"], 9)
+
+        status, payload = self.request("/api/hospitals/stock", opener=hospital)
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["stock"]["O+"], 4)
+        self.assertEqual(payload["institution_name"], "Test General Hospital")
+
+    def test_stock_validation_and_role_guards(self):
+        hospital = self.create_approved_hospital("stock-guard@example.test", "LIC-STOCK-2")
+        self.assertEqual(
+            self.request("/api/hospitals/stock", "POST", {}, opener=hospital)[0], 400
+        )
+        self.assertEqual(
+            self.request(
+                "/api/hospitals/stock",
+                "POST",
+                {"stock": {"O+": 1}, "adjust": {"O+": 1}},
+                opener=hospital,
+            )[0],
+            400,
+        )
+        self.assertEqual(
+            self.request(
+                "/api/hospitals/stock", "POST", {"stock": {"ZZ": 1}}, opener=hospital
+            )[0],
+            400,
+        )
+        self.assertEqual(
+            self.request(
+                "/api/hospitals/stock", "POST", {"stock": {"O+": -3}}, opener=hospital
+            )[0],
+            400,
+        )
+        self.assertEqual(
+            self.request(
+                "/api/hospitals/stock", "POST", {"stock": {"O+": True}}, opener=hospital
+            )[0],
+            400,
+        )
+        self.assertEqual(
+            self.request(
+                "/api/hospitals/stock", "POST", {"adjust": {"O+": -5}}, opener=hospital
+            )[0],
+            409,
+        )
+        # A donor cannot manage stock.
+        self.register_donor("stock-donor@example.test")
+        self.assertEqual(self.request("/api/hospitals/stock")[0], 403)
+        self.assertEqual(
+            self.request("/api/hospitals/stock", "POST", {"stock": {"O+": 1}})[0], 403
+        )
+
+    def test_pending_hospital_cannot_read_or_set_stock(self):
+        hospital = self.fresh_client()
+        self.assertEqual(
+            self.register_hospital("stock-pending@example.test", "LIC-STOCK-3", opener=hospital)[0],
+            201,
+        )
+        self.assertEqual(self.request("/api/hospitals/stock", opener=hospital)[0], 403)
+        self.assertEqual(
+            self.request(
+                "/api/hospitals/stock", "POST", {"stock": {"O+": 2}}, opener=hospital
+            )[0],
+            403,
+        )
+
+    def test_confirmed_donor_reserves_one_stock_unit(self):
+        hospital = self.create_approved_hospital("stock-reserve@example.test", "LIC-STOCK-4")
+        donor = self.fresh_client()
+        self.register_donor(
+            "stock-reserving-donor@example.test",
+            blood_group="O-",
+            city="Stock City",
+            opener=donor,
+        )
+        self.assertEqual(
+            self.request(
+                "/api/hospitals/stock", "POST", {"stock": {"A+": 2}}, opener=hospital
+            )[1]["stock"]["A+"],
+            2,
+        )
+        request_id = self.request(
+            "/api/requests",
+            "POST",
+            {"blood_group": "A+", "city": "Stock City", "units": 1, "urgency": "emergency"},
+            opener=hospital,
+        )[1]["request"]["id"]
+
+        status, payload = self.request(
+            f"/api/requests/{request_id}/respond", "POST", {}, opener=donor
+        )
+        self.assertEqual(status, 201)
+        self.assertEqual(payload["stock_reserved"]["blood_group"], "A+")
+        self.assertEqual(payload["stock_reserved"]["units_available"], 1)
+
+        status, stock = self.request("/api/hospitals/stock", opener=hospital)
+        self.assertEqual(stock["stock"]["A+"], 1)
+
+    def test_stock_never_goes_below_zero_when_reserving(self):
+        hospital = self.create_approved_hospital("stock-zero@example.test", "LIC-STOCK-5")
+        donor = self.fresh_client()
+        self.register_donor(
+            "stock-zero-donor@example.test", blood_group="O-", city="Zero City", opener=donor
+        )
+        self.request("/api/hospitals/stock", "POST", {"stock": {"A+": 0}}, opener=hospital)
+        request_id = self.request(
+            "/api/requests",
+            "POST",
+            {"blood_group": "A+", "city": "Zero City", "units": 1, "urgency": "urgent"},
+            opener=hospital,
+        )[1]["request"]["id"]
+        status, payload = self.request(
+            f"/api/requests/{request_id}/respond", "POST", {}, opener=donor
+        )
+        self.assertEqual(status, 201)
+        self.assertEqual(payload["stock_reserved"]["units_available"], 0)
+        status, stock = self.request("/api/hospitals/stock", opener=hospital)
+        self.assertEqual(stock["stock"]["A+"], 0)
+
+    def test_hospital_without_stock_tracking_is_unaffected(self):
+        hospital = self.create_approved_hospital("stock-none@example.test", "LIC-STOCK-6")
+        donor = self.fresh_client()
+        self.register_donor(
+            "stock-none-donor@example.test", blood_group="O-", city="NoStock City", opener=donor
+        )
+        request_id = self.request(
+            "/api/requests",
+            "POST",
+            {"blood_group": "A+", "city": "NoStock City", "units": 1, "urgency": "urgent"},
+            opener=hospital,
+        )[1]["request"]["id"]
+        status, payload = self.request(
+            f"/api/requests/{request_id}/respond", "POST", {}, opener=donor
+        )
+        self.assertEqual(status, 201)
+        self.assertNotIn("stock_reserved", payload)
+
     # -- Twilio IVR webhooks ----------------------------------------------
 
     def twilio_signature(self, url, params, token):

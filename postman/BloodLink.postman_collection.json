@@ -237,6 +237,61 @@
           }
         },
         {
+          "name": "POST /api/hospitals/stock — set counts",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/hospitals/stock", "host": ["{{baseUrl}}"], "path": ["api", "hospitals", "stock"] },
+            "body": { "mode": "raw", "raw": "{\n  \"stock\": {\n    \"O+\": 5,\n    \"O-\": 1,\n    \"A+\": 2,\n    \"A-\": 1\n  }\n}" },
+            "description": "Approved hospitals only. Set absolute unit counts per blood group (integers 0-999). Send either `stock` or `adjust`, never both."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('stock saved', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('total reported', () => pm.expect(body.total_units).to.be.a('number'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/hospitals/stock",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/hospitals/stock", "host": ["{{baseUrl}}"], "path": ["api", "hospitals", "stock"] },
+            "description": "Approved hospitals only. All eight blood groups are always returned; groups never set read 0."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('stock readable', () => pm.response.to.have.status(200));",
+                  "pm.test('all eight groups present', () => {",
+                  "  pm.expect(Object.keys(pm.response.json().stock).length).to.eql(8);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/hospitals/stock — adjust (reserve/release)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/hospitals/stock", "host": ["{{baseUrl}}"], "path": ["api", "hospitals", "stock"] },
+            "body": { "mode": "raw", "raw": "{\n  \"adjust\": {\n    \"O+\": -1,\n    \"B+\": 3\n  }\n}" },
+            "description": "Relative change. Adjusting below zero returns 409 with the current count."
+          }
+        },
+        {
           "name": "GET /api/hospitals/me",
           "request": {
             "method": "GET",

@@ -174,10 +174,14 @@ async function checkSession() {
     setVisible("#donor-matches", isDonor && Boolean(response.donor));
     setVisible("#admin-panel", isAdmin);
     setVisible("#hospital-panel", isHospital && Boolean(response.hospital));
+    setVisible("#stock-form", isHospital && response.hospital?.status === "approved");
     setVisible("#request-form", isHospital && response.hospital?.status === "approved");
     setVisible("#request-list", !isAdmin);
 
-    if (isHospital && response.hospital) renderHospitalStatus(response.hospital);
+    if (isHospital && response.hospital) {
+      renderHospitalStatus(response.hospital);
+      if (response.hospital.status === "approved") await loadStock();
+    }
     if (isHospital && response.hospital?.status === "approved") {
       document.querySelector("#request-city").value = response.hospital.city || "";
       document.querySelector("#request-lat").value = response.hospital.latitude ?? "";
@@ -210,11 +214,76 @@ async function checkSession() {
     currentHospital = null;
     authButton.textContent = "Sign in";
     signoutButton.classList.add("d-none");
-    ["#dashboard", "#donor-settings", "#donor-matches", "#admin-panel", "#hospital-panel", "#request-form"].forEach((selector) => setVisible(selector, false));
+    ["#dashboard", "#donor-settings", "#donor-matches", "#admin-panel", "#hospital-panel", "#request-form", "#stock-form"].forEach((selector) => setVisible(selector, false));
   }
   document.querySelector("#hospital-form").classList.toggle("d-none", currentUser?.role === "hospital");
   document.querySelector("#hospital-onboarding-hint").classList.toggle("d-none", currentUser?.role === "hospital");
 }
+
+function buildStockGrid() {
+  const grid = document.querySelector("#stock-grid");
+  if (grid.childElementCount) return;
+  bloodGroups.forEach((group) => {
+    const field = document.createElement("label");
+    field.className = "stock-field";
+    const caption = document.createElement("span");
+    caption.textContent = group;
+    const input = document.createElement("input");
+    input.type = "number";
+    input.min = "0";
+    input.max = "999";
+    input.value = "0";
+    input.id = `stock-${group.replace("+", "plus").replace("-", "minus")}`;
+    input.className = "form-control";
+    input.setAttribute("aria-label", `${group} units available`);
+    field.append(caption, input);
+    grid.append(field);
+  });
+}
+
+function stockInput(group) {
+  return document.querySelector(`#stock-${group.replace("+", "plus").replace("-", "minus")}`);
+}
+
+function renderStock(stock) {
+  let total = 0;
+  bloodGroups.forEach((group) => {
+    const units = Number(stock?.[group] ?? 0);
+    total += units;
+    stockInput(group).value = String(units);
+  });
+  document.querySelector("#stock-total").textContent = `Total: ${total} units`;
+}
+
+async function loadStock() {
+  try {
+    buildStockGrid();
+    const result = await api("/api/hospitals/stock");
+    renderStock(result.stock);
+  } catch {
+    /* Stock is optional; a hospital that never used it simply has no rows. */
+  }
+}
+
+document.querySelector("#stock-form")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const message = document.querySelector("#stock-message");
+  buildStockGrid();
+  const stock = {};
+  bloodGroups.forEach((group) => {
+    stock[group] = Number(stockInput(group).value || 0);
+  });
+  try {
+    const result = await api("/api/hospitals/stock", {
+      method: "POST",
+      body: JSON.stringify({ stock }),
+    });
+    renderStock(result.stock);
+    showMessage(message, "Blood stock updated.", true);
+  } catch (error) {
+    showMessage(message, error.message);
+  }
+});
 
 function renderHospitalStatus(hospital) {
   const banner = document.querySelector("#hospital-status");

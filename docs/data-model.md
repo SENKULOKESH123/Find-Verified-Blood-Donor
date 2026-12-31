@@ -1,8 +1,8 @@
 # Data Model
 
-SQLite, schema version 2 (`PRAGMA user_version = 2`). All timestamps are ISO-8601 UTC strings with second precision.
+SQLite, schema version 3 (`PRAGMA user_version = 3`). All timestamps are ISO-8601 UTC strings with second precision.
 
-A database created by BloodLink v1 is refused on start-up rather than migrated in place:
+v3 is **additive** — a v2 database upgrades itself on start-up (the new `blood_stock` table is created with `CREATE TABLE IF NOT EXISTS` and no existing data is touched). A v1 database is still refused rather than migrated in place:
 
 ```
 RuntimeError: The database at …/data/blood_match.db was created with an older
@@ -158,6 +158,26 @@ Index: `idx_alert_outcomes_request (request_id, donor_user_id, channel)`.
 Existing rows are also the idempotency check: a donor already alerted on a channel for a request is skipped on any repeat dispatch.
 
 `accepted` and `declined` are written by the IVR webhook when the donor presses 1 or 2.
+
+---
+
+## `blood_stock`
+
+Units available per blood group at each institution. Drives the hospital dashboard's stock panel.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `hospital_id` | INTEGER → `hospitals.id` | cascade delete |
+| `blood_group` | TEXT | one of the eight groups |
+| `units_available` | INTEGER | `CHECK (units_available >= 0)` |
+| `updated_at` | TEXT | |
+| — | PRIMARY KEY(`hospital_id`, `blood_group`) | one row per group per institution |
+
+Index: `idx_blood_stock_group (blood_group)`.
+
+A row exists only once a hospital sets a count for that group. That is deliberate: a hospital that has never used stock tracking has no rows, so donor confirmations do not invent inventory for it. `reserve_unit()` returns `None` in that case and the confirmation response simply omits `stock_reserved`.
+
+Reservation is a read-then-write inside the same connection with a floor of zero (`max(0, current - 1)`), so a repeated confirmation cannot push the count negative.
 
 ---
 
